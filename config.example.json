@@ -1,0 +1,50 @@
+{
+  "targetDisplay": "primary",
+  "hotkey": {
+    "modifiers": [
+      "Ctrl",
+      "Alt"
+    ],
+    "key": "R"
+  },
+  "commitOnModifierRelease": false,
+  "inactivityTimeoutMs": 0,
+  "forceCenter1to1Scaling": true,
+  "dynamicChangeOnly": false,
+  "revertSafetyTimeoutSeconds": 15,
+  "enableRevertSafetyPrompt": true,
+  "presets": [
+    {
+      "name": "Native 32:9",
+      "width": 5120,
+      "height": 1440,
+      "refreshRate": 0,
+      "aspectRatio": "32:9",
+      "description": "Full ultrawide dual-QHD desktop canvas"
+    },
+    {
+      "name": "21:9 UWQHD Centered",
+      "width": 3840,
+      "height": 1440,
+      "refreshRate": 0,
+      "aspectRatio": "21:9",
+      "description": "Cinematic 21:9 ultrawide with side black bars"
+    },
+    {
+      "name": "16:9 QHD Centered (1:1)",
+      "width": 2560,
+      "height": 1440,
+      "refreshRate": 0,
+      "aspectRatio": "16:9",
+      "description": "Standard 16:9 centered (1:1 pixel mapping)"
+    },
+    {
+      "name": "16:9 FHD Centered (1:1)",
+      "width": 1920,
+      "height": 1080,
+      "refreshRate": 0,
+      "aspectRatio": "16:9",
+      "description": "Maximum framerate esports performance (1:1 centered)"
+    }
+  ]
+}
