@@ -1,6 +1,7 @@
 ## Build and Output Folders
 bin/
 obj/
+artifacts/
 *.user
 *.suo
 *.userosscache

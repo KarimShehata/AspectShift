@@ -1,0 +1,20 @@
+<Project>
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <Version>1.0.0</Version>
+    <Product>AspectShift</Product>
+    <Authors>Karim Shehata</Authors>
+    <Copyright>Copyright (c) 2026 AspectShift Contributors</Copyright>
+    <RepositoryUrl>https://github.com/KarimShehata/AspectShift</RepositoryUrl>
+    <ApplicationIcon>$(MSBuildThisFileDirectory)src\Resources\app.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)src\Shared\Display.cs" Link="Display.cs" />
+  </ItemGroup>
+
+</Project>
