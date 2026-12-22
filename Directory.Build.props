@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)src\Shared\Display.cs" Link="Display.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\Shared\Config.cs" Link="Config.cs" />
   </ItemGroup>
 
 </Project>

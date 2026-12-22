@@ -16,7 +16,7 @@ internal sealed class SwitcherPopup : Form
 {
     private List<(int W, int H)> _modes = new();
     private (int W, int H) _current, _native;
-    private int _sel, _hover = -1;
+    private int _sel, _hover = -1, _scrollOffset, _maxScroll;
     private bool _cycled;
     private readonly System.Windows.Forms.Timer _modifierTimer = new() { Interval = 40 };
 
@@ -71,6 +71,7 @@ internal sealed class SwitcherPopup : Form
         {
             _sel = (_sel + 1) % _modes.Count;
             _cycled = true;
+            EnsureVisible(_sel);
             Invalidate();
             return;
         }
@@ -82,11 +83,16 @@ internal sealed class SwitcherPopup : Form
         _sel = Math.Max(0, _modes.IndexOf(current));
         _hover = -1;
         _cycled = false;
+        _scrollOffset = 0;
 
         int s(int v) => LogicalToDeviceUnits(v);
         var area = Screen.FromPoint(Cursor.Position).WorkingArea;
-        var size = new Size(s(W), s(HeaderH + Pad + _modes.Count * (RowH + RowGap)));
+        int contentHeight = s(HeaderH + Pad) + _modes.Count * s(RowH + RowGap);
+        int popupHeight = Math.Min(contentHeight, Math.Max(s(HeaderH + Pad + RowH + RowGap), area.Height - s(24)));
+        var size = new Size(s(W), popupHeight);
         Bounds = new Rectangle(area.Right - size.Width - s(12), area.Bottom - size.Height - s(12), size.Width, size.Height);
+        _maxScroll = Math.Max(0, _modes.Count * s(RowH + RowGap) - ListRect.Height);
+        EnsureVisible(_sel);
 
         Show();
         Activate();
@@ -96,6 +102,11 @@ internal sealed class SwitcherPopup : Form
 
     private void Commit()
     {
+        if (_modes.Count == 0)
+        {
+            HidePopup();
+            return;
+        }
         var choice = _modes[_sel];
         HidePopup();
         if (choice != _current) ResolutionChosen?.Invoke(choice.W, choice.H);
@@ -125,9 +136,9 @@ internal sealed class SwitcherPopup : Form
         switch (e.KeyCode)
         {
             case Keys.Down or Keys.Right or Keys.Tab:
-                _sel = (_sel + 1) % _modes.Count; Invalidate(); break;
+                _sel = (_sel + 1) % _modes.Count; EnsureVisible(_sel); Invalidate(); break;
             case Keys.Up or Keys.Left:
-                _sel = (_sel - 1 + _modes.Count) % _modes.Count; Invalidate(); break;
+                _sel = (_sel - 1 + _modes.Count) % _modes.Count; EnsureVisible(_sel); Invalidate(); break;
             case Keys.Enter or Keys.Space:
                 Commit(); break;
             case Keys.Escape:
@@ -146,8 +157,50 @@ internal sealed class SwitcherPopup : Form
         return base.ProcessDialogKey(keyData);
     }
 
+    private Rectangle ListRect
+    {
+        get
+        {
+            int s(int v) => LogicalToDeviceUnits(v);
+            return new Rectangle(0, s(HeaderH), Width, Math.Max(0, Height - s(HeaderH) - s(Pad)));
+        }
+    }
+
+    private void EnsureVisible(int index)
+    {
+        if (_maxScroll <= 0 || index < 0 || index >= _modes.Count) return;
+        int s(int v) => LogicalToDeviceUnits(v);
+        int step = s(RowH + RowGap);
+        int itemTop = index * step;
+        int itemBottom = itemTop + s(RowH);
+        int viewHeight = ListRect.Height;
+
+        if (itemTop < _scrollOffset)
+            _scrollOffset = itemTop;
+        else if (itemBottom > _scrollOffset + viewHeight)
+            _scrollOffset = itemBottom - viewHeight;
+
+        _scrollOffset = Math.Clamp(_scrollOffset, 0, _maxScroll);
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        if (_maxScroll <= 0) return;
+        int s(int v) => LogicalToDeviceUnits(v);
+        int delta = -e.Delta / 120 * s(RowH + RowGap);
+        int next = Math.Clamp(_scrollOffset + delta, 0, _maxScroll);
+        if (next != _scrollOffset)
+        {
+            _scrollOffset = next;
+            _hover = HitTest(PointToClient(Cursor.Position));
+            Invalidate();
+        }
+    }
+
     private int HitTest(Point p)
     {
+        if (!ListRect.Contains(p)) return -1;
         for (int i = 0; i < _modes.Count; i++)
             if (RowRect(i).Contains(p)) return i;
         return -1;
@@ -170,7 +223,7 @@ internal sealed class SwitcherPopup : Form
     private Rectangle RowRect(int i)
     {
         int s(int v) => LogicalToDeviceUnits(v);
-        return new Rectangle(s(Pad), s(HeaderH) + i * s(RowH + RowGap), Width - 2 * s(Pad), s(RowH));
+        return new Rectangle(s(Pad), s(HeaderH) + i * s(RowH + RowGap) - _scrollOffset, Width - 2 * s(Pad), s(RowH));
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -183,15 +236,19 @@ internal sealed class SwitcherPopup : Form
         using var headerFont = new Font("Segoe UI Semibold", 11f);
         using var mainFont = new Font("Segoe UI Semibold", 12f);
         using var subFont = new Font("Segoe UI", 8.5f);
-        using var subBrush = new SolidBrush(TextSub);
-        using var mainBrush = new SolidBrush(TextMain);
 
         TextRenderer.DrawText(g, "Display resolution", headerFont, new Point(s(Pad + 4), s(14)), TextMain);
+
+        var listRect = ListRect;
+        var state = g.Save();
+        g.SetClip(listRect);
 
         for (int i = 0; i < _modes.Count; i++)
         {
             var (w, h) = _modes[i];
             var r = RowRect(i);
+            if (r.Bottom < listRect.Top || r.Top > listRect.Bottom) continue;
+
             bool selected = i == _sel, hovered = i == _hover;
 
             if (selected || hovered)
@@ -214,17 +271,24 @@ internal sealed class SwitcherPopup : Form
                 g.FillPath(accent, pill);
             }
 
-            string sub = Ratio(w, h) + ((w, h) == _native ? "  ·  Native" : "") + ((w, h) == _current ? "  ·  Current" : "");
-            TextRenderer.DrawText(g, $"{w} × {h}", mainFont, new Point(r.X + s(16), r.Y + s(9)), TextMain);
+            string sub = Display.FormatAspectRatio(w, h) + ((w, h) == _native ? "  \u00B7  Native" : "") + ((w, h) == _current ? "  \u00B7  Current" : "");
+            TextRenderer.DrawText(g, $"{w} \u00D7 {h}", mainFont, new Point(r.X + s(16), r.Y + s(9)), TextMain);
             TextRenderer.DrawText(g, sub, subFont, new Point(r.X + s(17), r.Y + s(35)), TextSub);
         }
-    }
 
-    private static string Ratio(int w, int h)
-    {
-        int a = w, b = h;
-        while (b != 0) (a, b) = (b, a % b);
-        return $"{w / a}:{h / a}";
+        g.Restore(state);
+
+        if (_maxScroll > 0 && listRect.Height > 0)
+        {
+            int totalHeight = _modes.Count * s(RowH + RowGap);
+            int thumbH = Math.Max(s(24), listRect.Height * listRect.Height / Math.Max(1, totalHeight));
+            int track = Math.Max(1, listRect.Height - thumbH);
+            int thumbY = listRect.Top + _scrollOffset * track / Math.Max(1, _maxScroll);
+            var thumbRect = new Rectangle(Width - s(6), thumbY, s(3), thumbH);
+            using var thumbBrush = new SolidBrush(Color.FromArgb(110, 110, 110));
+            using var thumbPath = Rounded(thumbRect, s(2));
+            g.FillPath(thumbBrush, thumbPath);
+        }
     }
 
     private static GraphicsPath Rounded(Rectangle r, int radius)

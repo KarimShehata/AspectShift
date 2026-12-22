@@ -9,26 +9,45 @@ namespace AspectShift;
 /// </summary>
 public static class Display
 {
-    public static readonly (int W, int H)[] CycleTargets = { (2560, 1440), (1920, 1080) };
-
-    /// <summary>Cycle order: native, then each of CycleTargets the display supports.</summary>
-    public static List<(int W, int H)> GetCycle(string display)
+    /// <summary>Cycle order: native first, then each supported configured resolution.</summary>
+    public static List<(int W, int H)> GetCycle(string display, IEnumerable<(int W, int H)> configured)
     {
         var native = GetNativeResolution(display);
         var supported = GetSupportedModes(display).Select(m => (m.W, m.H)).ToHashSet();
         var cycle = new List<(int W, int H)> { native };
-        foreach (var t in CycleTargets)
-            if (t != native && supported.Contains(t)) cycle.Add(t);
+
+        var extras = configured
+            .Where(t => t != native && supported.Contains(t))
+            .Distinct()
+            .OrderByDescending(t => (long)t.W * t.H)
+            .ThenByDescending(t => t.W);
+
+        cycle.AddRange(extras);
         return cycle;
     }
 
     /// <summary>Next resolution in the cycle (native if current isn't in the cycle).</summary>
-    public static (int W, int H) GetNext(string display)
+    public static (int W, int H) GetNext(string display, IEnumerable<(int W, int H)> configured)
     {
         var cur = GetCurrent(display);
-        var cycle = GetCycle(display);
+        var cycle = GetCycle(display, configured);
         int idx = cycle.IndexOf((cur.W, cur.H));
         return idx < 0 ? cycle[0] : cycle[(idx + 1) % cycle.Count];
+    }
+
+    public static List<(int W, int H, int MaxHz)> GetDistinctSupportedResolutions(string display) =>
+        GetSupportedModes(display)
+            .GroupBy(m => (m.W, m.H))
+            .Select(g => (g.Key.W, g.Key.H, MaxHz: g.Max(m => m.Hz)))
+            .OrderByDescending(m => (long)m.W * m.H)
+            .ThenByDescending(m => m.W)
+            .ToList();
+
+    public static string FormatAspectRatio(int w, int h)
+    {
+        int a = w, b = h;
+        while (b != 0) (a, b) = (b, a % b);
+        return a > 0 ? $"{w / a}:{h / a}" : "";
     }
 
     /// <summary>Applies a resolution. Returns null on success, otherwise an error message.</summary>
